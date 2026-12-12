@@ -1,0 +1,70 @@
+name: Compilar Pixy Wireless Bridge
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  android:
+    name: APK de Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Instala Gradle 9.5.0 (el que pide el plugin de Android 9.3.x); no hace falta gradlew.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.5.0'
+
+      - name: Compilar APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Preparar archivo
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk PixyWirelessBridge.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PixyWirelessBridge-APK
+          path: PixyWirelessBridge.apk
+          if-no-files-found: error
+
+  windows:
+    name: Programa de Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Pruebas del núcleo (paquetes, pérdidas, cifrado, LED)
+        run: dotnet run --project windows/Pixy.Test -c Release
+
+      - name: Publicar programa
+        run: dotnet publish windows/Pixy.App -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Descargar FFmpeg (versión LGPL, solo decodificador de video)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp
+          Copy-Item (Get-ChildItem ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName publish\ffmpeg.exe
+          if (-not (Test-Path publish\ffmpeg.exe)) { throw "No se encontró ffmpeg.exe" }
+
+      - name: Comprimir
+        shell: pwsh
+        run: Compress-Archive -Path publish\* -DestinationPath PixyWirelessBridge-Windows.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PixyWirelessBridge-Windows
+          path: PixyWirelessBridge-Windows.zip
+          if-no-files-found: error
