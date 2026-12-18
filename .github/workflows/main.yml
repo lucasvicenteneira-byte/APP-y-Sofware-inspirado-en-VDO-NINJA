@@ -26,10 +26,10 @@ jobs:
 
       - name: Compilar APK
         working-directory: pixy/android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Preparar archivo
-        run: cp pixy/android/app/build/outputs/apk/debug/app-debug.apk StreamLens.apk
+        run: cp pixy/android/app/build/outputs/apk/release/app-release.apk StreamLens.apk
 
       - uses: actions/upload-artifact@v7
         with:
@@ -68,6 +68,21 @@ jobs:
       - name: Comprimir
         shell: pwsh
         run: Compress-Archive -Path publish\* -DestinationPath StreamLens-Windows.zip
+
+      - name: Crear instalador y desinstalador (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=0.9.1" "/DSrc=$PWD\publish" pixy\installer\StreamLens.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló" }
+          Copy-Item pixy\installer\Output\StreamLens-Setup.exe StreamLens-Setup.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: StreamLens-Instalador
+          path: StreamLens-Setup.exe
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
